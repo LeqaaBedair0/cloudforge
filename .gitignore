@@ -1,13 +1,20 @@
+# Environment variables
 .env
 .env.*
 !.env.example
+
+# Kubernetes credentials
+**/secret.yaml
+**/secrets.yaml
+*.kubeconfig
+
+# Terraform
+**/.terraform/
 *.tfstate
 *.tfstate.*
-.terraform/
 *.tfvars
-!example.tfvars
-node_modules/
-__pycache__/
-*.pem
-*.key
-kubeconfig
+*.tfplan
+crash.log
+
+# Logs
+*.log

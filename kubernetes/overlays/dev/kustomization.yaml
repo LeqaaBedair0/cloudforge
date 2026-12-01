@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: dev
+
+resources:
+  - ../../base
+
+replicas:
+  - name: auth-service
+    count: 1
+
+  - name: task-service
+    count: 1
+
+  - name: notify-service
+    count: 1
+
+images:
+  - name: cloudforge/auth-service
+    newName: ghcr.io/leqaabedair0/cloudforge-auth-service
+    newTag: sha-480d19181771081fae4f9815685865eec1cfd640
+
+  - name: cloudforge/task-service
+    newName: ghcr.io/leqaabedair0/cloudforge-task-service
+    newTag: sha-480d19181771081fae4f9815685865eec1cfd640
+
+  - name: cloudforge/notify-service
+    newName: ghcr.io/leqaabedair0/cloudforge-notify-service
+    newTag: sha-480d19181771081fae4f9815685865eec1cfd640

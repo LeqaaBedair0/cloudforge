@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: staging
+
+resources:
+  - ../../base
+
+replicas:
+  - name: auth-service
+    count: 2
+
+  - name: task-service
+    count: 1
+
+  - name: notify-service
+    count: 2
