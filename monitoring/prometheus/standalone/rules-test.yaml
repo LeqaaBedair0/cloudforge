@@ -1,0 +1,400 @@
+rule_files:
+  - rules.yaml
+
+evaluation_interval: 3m
+
+group_eval_order:
+  - cloudforge-recording-rules
+  - cloudforge-alerting-rules
+  - cloudforge-slo-rules
+  - cloudforge-long-window-slo
+tests:
+  - name: healthy-service
+    interval: 3m
+
+    input_series:
+      - series: 'up{job="auth-service",instance="auth:8000"}'
+        values: '1+0x10'
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ServiceDown
+        exp_alerts: []
+
+  - name: unavailable-service
+    interval: 3m
+
+    input_series:
+      - series: 'up{job="auth-service",instance="auth:8000"}'
+        values: '0+0x10'
+
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts: []
+
+      - eval_time: 6m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              job: auth-service
+              instance: auth:8000
+              severity: critical
+            exp_annotations:
+              summary: "auth-service is unreachable"
+              description: "Prometheus cannot scrape the service."
+
+  - name: recovered-service
+    interval: 3m
+
+    input_series:
+      - series: 'up{job="auth-service",instance="auth:8000"}'
+        values: '0 0 0 1 1 1'
+
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              job: auth-service
+              instance: auth:8000
+              severity: critical
+            exp_annotations:
+              summary: "auth-service is unreachable"
+              description: "Prometheus cannot scrape the service."
+
+      - eval_time: 9m
+        alertname: ServiceDown
+        exp_alerts: []
+
+  - name: high-http-error-rate
+    interval: 3m
+
+    input_series:
+      - series: 'http_requests_total{job="auth-service",method="POST",route="/login",status="200"}'
+        values: '0+90x10'
+
+      - series: 'http_requests_total{job="auth-service",method="POST",route="/login",status="500"}'
+        values: '0+10x10'
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HighHTTPErrorRate
+        exp_alerts:
+          - exp_labels:
+              job: auth-service
+              severity: critical
+            exp_annotations:
+              summary: "High error rate on auth-service"
+              description: "HTTP 5xx error rate exceeds 5%."
+
+  - name: acceptable-http-error-rate
+    interval: 3m
+
+    input_series:
+      - series: 'http_requests_total{job="auth-service",status="200"}'
+        values: '0+99x10'
+
+      - series: 'http_requests_total{job="auth-service",status="500"}'
+        values: '0+1x10'
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HighHTTPErrorRate
+        exp_alerts: []
+
+  - name: high-request-latency
+    interval: 3m
+
+    input_series:
+      - series: 'http_requests_total{job="task-service",status="200"}'
+        values: '0+100x10'
+
+      - series: 'http_request_duration_seconds_bucket{job="task-service",le="0.1"}'
+        values: '0+50x10'
+
+      - series: 'http_request_duration_seconds_bucket{job="task-service",le="0.5"}'
+        values: '0+80x10'
+
+      - series: 'http_request_duration_seconds_bucket{job="task-service",le="1"}'
+        values: '0+100x10'
+
+      - series: 'http_request_duration_seconds_bucket{job="task-service",le="+Inf"}'
+        values: '0+100x10'
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HighRequestLatency
+        exp_alerts:
+          - exp_labels:
+              job: task-service
+              severity: warning
+            exp_annotations:
+              summary: "High latency on task-service"
+              description: "P95 request latency exceeds 500ms."
+
+  - name: acceptable-request-latency
+    interval: 3m
+
+    input_series:
+      - series: 'http_requests_total{job="task-service",status="200"}'
+        values: '0+100x10'
+
+      - series: 'http_request_duration_seconds_bucket{job="task-service",le="0.1"}'
+        values: '0+80x10'
+
+      - series: 'http_request_duration_seconds_bucket{job="task-service",le="0.5"}'
+        values: '0+100x10'
+
+      - series: 'http_request_duration_seconds_bucket{job="task-service",le="1"}'
+        values: '0+100x10'
+
+      - series: 'http_request_duration_seconds_bucket{job="task-service",le="+Inf"}'
+        values: '0+100x10'
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HighRequestLatency
+        exp_alerts: []
+
+  - name: notification-failure
+    interval: 3m
+
+    input_series:
+      - series: 'notification_requests_total{job="task-service",outcome="failure"}'
+        values: '0 0 1 1 2 2'
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NotificationFailure
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Task notification request failed"
+              description: "Task service failed to notify the notification service."
+
+  - name: successful-notifications
+    interval: 3m
+
+    input_series:
+      - series: 'notification_requests_total{job="task-service",outcome="success"}'
+        values: '0+10x10'
+
+      - series: 'notification_requests_total{job="task-service",outcome="failure"}'
+        values: '0+0x10'
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NotificationFailure
+        exp_alerts: []
+
+
+  - name: healthy-http-slo
+    interval: 3m
+
+    input_series:
+      - series: 'http_requests_total{job="auth-service",status="200"}'
+        values: '0+1000x10'
+
+      - series: 'http_requests_total{job="auth-service",status="500"}'
+        values: '0+0x10'
+
+    promql_expr_test:
+      - expr: cloudforge:slo:http_success:ratio15m
+        eval_time: 15m
+        exp_samples:
+          - labels: 'cloudforge:slo:http_success:ratio15m{job="auth-service"}'
+            value: 1
+
+      - expr: cloudforge:slo:http_error:burnrate15m
+        eval_time: 15m
+        exp_samples:
+          - labels: 'cloudforge:slo:http_error:burnrate15m{job="auth-service"}'
+            value: 0
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: FastErrorBudgetBurn
+        exp_alerts: []
+
+  - name: fast-error-budget-burn
+    interval: 3m
+
+    input_series:
+      - series: 'http_requests_total{job="auth-service",status="200"}'
+        values: '0+980x10'
+
+      - series: 'http_requests_total{job="auth-service",status="500"}'
+        values: '0+20x10'
+
+    promql_expr_test:
+      - expr: cloudforge:slo:http_error:burnrate15m
+        eval_time: 15m
+        exp_samples:
+          - labels: 'cloudforge:slo:http_error:burnrate15m{job="auth-service"}'
+            value: 20
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: FastErrorBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              job: auth-service
+              severity: critical
+            exp_annotations:
+              summary: "Fast error budget burn on auth-service"
+              description: "HTTP error-budget burn rate exceeds 14.4x."
+
+
+  - name: latency-slo
+    interval: 3m
+
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="task-service",le="0.5"}'
+        values: '0+95x10'
+
+      - series: 'http_request_duration_seconds_count{job="task-service"}'
+        values: '0+100x10'
+
+    promql_expr_test:
+      - expr: cloudforge:slo:latency_success:ratio15m
+        eval_time: 15m
+        exp_samples:
+          - labels: 'cloudforge:slo:latency_success:ratio15m{job="task-service"}'
+            value: 0.95
+
+
+  - name: notification-slo
+    interval: 3m
+
+    input_series:
+      - series: 'notification_requests_total{job="task-service",outcome="success"}'
+        values: '0+99x10'
+
+      - series: 'notification_requests_total{job="task-service",outcome="failure"}'
+        values: '0+1x10'
+
+    promql_expr_test:
+      - expr: cloudforge:slo:notification_success:ratio15m
+        eval_time: 15m
+        exp_samples:
+          - labels: 'cloudforge:slo:notification_success:ratio15m{job="task-service"}'
+            value: 0.99
+
+
+  - name: sustained-error-budget-burn
+    interval: 3m
+
+    input_series:
+      - series: 'http_requests_total{job="auth-service",status="200"}'
+        values: '0+990x130'
+
+      - series: 'http_requests_total{job="auth-service",status="500"}'
+        values: '0+10x130'
+
+    promql_expr_test:
+      - expr: round(cloudforge:slo:http_error:burnrate1h, 0.000001)
+        eval_time: 6h15m
+        exp_samples:
+          - labels: '{job="auth-service"}'
+            value: 10
+
+      - expr: round(cloudforge:slo:http_error:burnrate6h, 0.000001)
+        eval_time: 6h15m
+        exp_samples:
+          - labels: '{job="auth-service"}'
+            value: 10
+
+    alert_rule_test:
+      - eval_time: 6h15m
+        alertname: SustainedErrorBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              job: auth-service
+              severity: warning
+            exp_annotations:
+              summary: "Sustained error budget burn on auth-service"
+              description: "HTTP error-budget burn exceeds 6x in both the 1h and 6h windows."
+
+
+  - name: acceptable-sustained-burn
+    interval: 3m
+
+    input_series:
+      - series: 'http_requests_total{job="auth-service",status="200"}'
+        values: '0+999x130'
+
+      - series: 'http_requests_total{job="auth-service",status="500"}'
+        values: '0+1x130'
+
+    promql_expr_test:
+      - expr: round(cloudforge:slo:http_error:burnrate6h, 0.000001)
+        eval_time: 6h15m
+        exp_samples:
+          - labels: '{job="auth-service"}'
+            value: 1
+
+    alert_rule_test:
+      - eval_time: 6h15m
+        alertname: SustainedErrorBudgetBurn
+        exp_alerts: []
+
+
+  - name: long-window-http-reliability
+    interval: 3m
+
+    input_series:
+      - series: 'http_requests_total{job="auth-service",status="200"}'
+        values: '0+1999x20'
+
+      - series: 'http_requests_total{job="auth-service",status="500"}'
+        values: '0+1x20'
+
+    promql_expr_test:
+      - expr: round(cloudforge:slo:http_success:ratio30d, 0.000001)
+        eval_time: 1h
+        exp_samples:
+          - labels: '{job="auth-service"}'
+            value: 0.9995
+
+      - expr: round(cloudforge:slo:http_error_budget:remaining30d, 0.000001)
+        eval_time: 1h
+        exp_samples:
+          - labels: '{job="auth-service"}'
+            value: 0.5
+
+
+  - name: long-window-latency-reliability
+    interval: 3m
+
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="task-service",le="0.5"}'
+        values: '0+98x20'
+
+      - series: 'http_request_duration_seconds_count{job="task-service"}'
+        values: '0+100x20'
+
+    promql_expr_test:
+      - expr: round(cloudforge:slo:latency_success:ratio30d, 0.000001)
+        eval_time: 1h
+        exp_samples:
+          - labels: '{job="task-service"}'
+            value: 0.98
+
+  - name: long-window-notification-reliability
+    interval: 3m
+
+    input_series:
+      - series: 'notification_requests_total{job="task-service",outcome="success"}'
+        values: '0+99x20'
+
+      - series: 'notification_requests_total{job="task-service",outcome="failure"}'
+        values: '0+1x20'
+
+    promql_expr_test:
+      - expr: round(cloudforge:slo:notification_success:ratio30d, 0.000001)
+        eval_time: 1h
+        exp_samples:
+          - labels: '{job="task-service"}'
+            value: 0.99

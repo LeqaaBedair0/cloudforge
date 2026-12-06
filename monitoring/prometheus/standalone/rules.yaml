@@ -1,0 +1,248 @@
+groups:
+  - name: cloudforge-recording-rules
+    interval: 180s
+
+    rules:
+      - record: cloudforge:http_requests:rate15m
+        expr: |
+          sum by (job) (
+            rate(http_requests_total[15m])
+          )
+
+      - record: cloudforge:http_errors:ratio15m
+        expr: |
+          (
+            sum by (job) (
+              rate(http_requests_total{status=~"5.."}[15m])
+            )
+            or
+            0 * cloudforge:http_requests:rate15m
+          )
+          /
+          cloudforge:http_requests:rate15m
+
+      - record: cloudforge:http_latency:p95_15m
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (job, le) (
+              rate(http_request_duration_seconds_bucket[15m])
+            )
+          )
+
+  - name: cloudforge-alerting-rules
+    interval: 180s
+
+    rules:
+      - alert: ServiceDown
+        expr: up{job!="prometheus"} == 0
+        for: 6m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} is unreachable"
+          description: "Prometheus cannot scrape the service."
+
+      - alert: HighHTTPErrorRate
+        expr: |
+          cloudforge:http_errors:ratio15m > 0.05
+          and on (job)
+          sum by (job) (
+            increase(http_requests_total[15m])
+          ) >= 20
+        for: 6m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High error rate on {{ $labels.job }}"
+          description: "HTTP 5xx error rate exceeds 5%."
+
+      - alert: HighRequestLatency
+        expr: |
+          cloudforge:http_latency:p95_15m > 0.5
+          and on (job)
+          sum by (job) (
+            increase(http_requests_total[15m])
+          ) >= 20
+        for: 6m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High latency on {{ $labels.job }}"
+          description: "P95 request latency exceeds 500ms."
+
+      - alert: NotificationFailure
+        expr: |
+          sum(
+            increase(
+              notification_requests_total{outcome="failure"}[15m]
+            )
+          ) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Task notification request failed"
+          description: "Task service failed to notify the notification service."
+
+
+  - name: cloudforge-slo-rules
+    interval: 180s
+
+    rules:
+      - record: cloudforge:slo:http_success:ratio15m
+        expr: |
+          1 - cloudforge:http_errors:ratio15m
+
+      - record: cloudforge:slo:http_error:burnrate15m
+        expr: |
+          cloudforge:http_errors:ratio15m / 0.001
+
+      - record: cloudforge:slo:latency_success:ratio15m
+        expr: |
+          sum by (job) (
+            rate(
+              http_request_duration_seconds_bucket{le="0.5"}[15m]
+            )
+          )
+          /
+          sum by (job) (
+            rate(
+              http_request_duration_seconds_count[15m]
+            )
+          )
+
+      - record: cloudforge:slo:notification_success:ratio15m
+        expr: |
+          sum by (job) (
+            rate(
+              notification_requests_total{outcome="success"}[15m]
+            )
+          )
+          /
+          sum by (job) (
+            rate(notification_requests_total[15m])
+          )
+
+      - alert: FastErrorBudgetBurn
+        expr: |
+          cloudforge:slo:http_error:burnrate15m > 14.4
+          and on (job)
+          sum by (job) (
+            increase(http_requests_total[15m])
+          ) >= 20
+        for: 6m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Fast error budget burn on {{ $labels.job }}"
+          description: "HTTP error-budget burn rate exceeds 14.4x."
+
+
+  - name: cloudforge-long-window-slo
+    interval: 15m
+
+    rules:
+      - record: cloudforge:slo:http_success:ratio30d
+        expr: |
+          1 -
+          (
+            (
+              sum by (job) (
+                increase(http_requests_total{status=~"5.."}[30d])
+              )
+              or
+              0 * sum by (job) (
+                increase(http_requests_total[30d])
+              )
+            )
+            /
+            sum by (job) (
+              increase(http_requests_total[30d])
+            )
+          )
+
+      - record: cloudforge:slo:http_error:burnrate1h
+        expr: |
+          (
+            (
+              sum by (job) (
+                rate(http_requests_total{status=~"5.."}[1h])
+              )
+              or
+              0 * sum by (job) (
+                rate(http_requests_total[1h])
+              )
+            )
+            /
+            sum by (job) (
+              rate(http_requests_total[1h])
+            )
+          ) / 0.001
+
+      - record: cloudforge:slo:http_error:burnrate6h
+        expr: |
+          (
+            (
+              sum by (job) (
+                rate(http_requests_total{status=~"5.."}[6h])
+              )
+              or
+              0 * sum by (job) (
+                rate(http_requests_total[6h])
+              )
+            )
+            /
+            sum by (job) (
+              rate(http_requests_total[6h])
+            )
+          ) / 0.001
+
+      - record: cloudforge:slo:latency_success:ratio30d
+        expr: |
+          sum by (job) (
+            increase(
+              http_request_duration_seconds_bucket{le="0.5"}[30d]
+            )
+          )
+          /
+          sum by (job) (
+            increase(
+              http_request_duration_seconds_count[30d]
+            )
+          )
+
+      - record: cloudforge:slo:notification_success:ratio30d
+        expr: |
+          sum by (job) (
+            increase(
+              notification_requests_total{outcome="success"}[30d]
+            )
+          )
+          /
+          sum by (job) (
+            increase(notification_requests_total[30d])
+          )
+
+      - record: cloudforge:slo:http_error_budget:remaining30d
+        expr: |
+          1 -
+          (
+            (1 - cloudforge:slo:http_success:ratio30d)
+            / 0.001
+          )
+
+      - alert: SustainedErrorBudgetBurn
+        expr: |
+          cloudforge:slo:http_error:burnrate6h > 6
+          and on (job)
+          cloudforge:slo:http_error:burnrate1h > 6
+          and on (job)
+          sum by (job) (
+            increase(http_requests_total[1h])
+          ) >= 100
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sustained error budget burn on {{ $labels.job }}"
+          description: "HTTP error-budget burn exceeds 6x in both the 1h and 6h windows."
