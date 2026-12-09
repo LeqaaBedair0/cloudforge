@@ -19,12 +19,12 @@ replicas:
 images:
   - name: cloudforge/auth-service
     newName: ghcr.io/leqaabedair0/cloudforge-auth-service
-    newTag: sha-9c6576c7bc6bb863e6c9b03f22a166eb89347212
+    newTag: sha-dfa09abb2fe24151e7a013fe323ea54f7b14e878
 
   - name: cloudforge/task-service
     newName: ghcr.io/leqaabedair0/cloudforge-task-service
-    newTag: sha-9c6576c7bc6bb863e6c9b03f22a166eb89347212
+    newTag: sha-dfa09abb2fe24151e7a013fe323ea54f7b14e878
 
   - name: cloudforge/notify-service
     newName: ghcr.io/leqaabedair0/cloudforge-notify-service
-    newTag: sha-9c6576c7bc6bb863e6c9b03f22a166eb89347212
+    newTag: sha-dfa09abb2fe24151e7a013fe323ea54f7b14e878
