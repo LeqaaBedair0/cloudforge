@@ -186,6 +186,7 @@ These challenges were addressed through resource optimization, lightweight monit
 - [Observability and SRE](docs/observability.md)
 - [Security and DevSecOps](docs/security.md)
 - [System Architecture](docs/architecture.md)
+- [Deployment and Quick-Start Guide](docs/deployment.md)
 
 ## Application Repository
 
