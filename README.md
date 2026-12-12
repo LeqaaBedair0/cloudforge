@@ -187,6 +187,7 @@ These challenges were addressed through resource optimization, lightweight monit
 - [Security and DevSecOps](docs/security.md)
 - [System Architecture](docs/architecture.md)
 - [Deployment and Quick-Start Guide](docs/deployment.md)
+- [Incident Report — Kubernetes Resource Saturation](docs/incident-report-001.md)
 
 ## Application Repository
 

@@ -84,3 +84,20 @@ Automated smoke tests validate authentication, JWT authorization, task creation,
 - Infrastructure-as-code security scanning
 - Software Bill of Materials generation
 - Image signing and verification
+
+
+## Mandatory Security Gates
+
+The application CI/CD pipeline enforces mandatory security and integration checks before publishing container images.
+
+The pipeline requires successful Gitleaks scanning and integration smoke tests before building release images.
+
+Each built image is scanned using Trivy with HIGH and CRITICAL severity filtering and a non-zero exit code when matching vulnerabilities are detected.
+
+Only successfully scanned images are published to GHCR. GitOps image updates depend on successful image publishing.
+
+A controlled failure test verified that a failed security gate prevents downstream build jobs from executing.
+
+The complete main-branch pipeline subsequently passed, including image publishing and GitOps repository updates.
+
+The original report-only scanning workflow remains available for manual security audits.
